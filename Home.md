@@ -1,0 +1,113 @@
+# UUID v1
+
+What makes UUID v1 special is the fact that it stores the generation timestamp within it's first 64bits. This sounds nice and very promising, but the problem is the bit-layout of this timestamp:
+
+```
+time_low   version
+    |         |
+v------v      V
+bc2cd750-a63b-11ed-84a2-123456789112
+         ^--^  ^-^
+          |     |
+          |  time_hi
+          |
+        time_mid
+
+```
+The most significant bits of the timestamp are roughly in the middle of the UUID itself. This results in near-random sort order when using naive sort.
+
+This extension adds an `opclass` to support sorting UUID v1 the way it's supposed to be. As a result, users get nice performance bonuses for ingest-heavy workloads, additional utility through being able to sort based on the timestamp encoded within the UUID and the ability to extract the said timestamp. The performance bonuses are a big topic and will be covered later.
+
+# Leveraging the benefits
+
+The first step is of course to create the extension:
+```SQL
+create extension uuid_v1_ops
+```
+
+This will add several operators and a `btree` operator class to the current schema in the `search_path`. The operator class is called `uuid_v1_ops` and it can be used to create an index on UUID columns like so:
+
+```SQL
+create table v1(u uuid);
+create index on v1(u uuid_v1_ops);
+```
+
+That's it. We can now benefit from all the bonuses mentioned above!
+
+Lets populate the table with some data.
+```SQL
+\copy v1 from ~/temp/40_mil_uuids
+vacuum analyze v1;
+```
+
+(The file above was generated with `uuidgen -t` and some bit-fiddling).
+
+We can use our index for exact match look-ups:
+
+```SQL
+explain analyze select * from v1 where u = '95419504-a6bd-1001-b605-60dd8ef63993';
+┌───────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│                                                    QUERY PLAN                                                     │
+├───────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ Index Only Scan using v1_u_idx on v1  (cost=0.56..4.58 rows=1 width=16) (actual time=0.051..0.054 rows=1 loops=1) │
+│   Index Cond: (u = '95419504-a6bd-1001-b605-60dd8ef63993'::uuid)                                                  │
+│   Heap Fetches: 0                                                                                                 │
+│ Planning Time: 0.172 ms                                                                                           │
+│ Execution Time: 0.104 ms                                                                                          │
+└───────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+However to use our index for comparison filters we need to use custom UUID v1 specific operators: `~>`, `~<`, `~>=`, `~<=`. This is done mainly to not introduce any unexpected behavior for the users who opted into non-v1 UUIDs. Thus a simple comparison query would look like this:
+
+```SQL
+explain analyze select * from v1 where u ~> '95419504-a6bd-1001-b605-60dd8ef63993' order by u  limit 10 ;
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│                                                      QUERY PLAN                                                  │
+├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ Limit  (cost=2180247.38..2180247.40 rows=10 width=16) (actual time=5464.626..5464.628 rows=10 loops=1)           │
+│   ->  Sort  (cost=2180247.38..2280237.74 rows=39996144 width=16) (actual time=5464.623..5464.624 rows=10 loops=1)│
+│         Sort Key: u                                                                                              │
+│         Sort Method: top-N heapsort  Memory: 25kB                                                                │
+│         ->  Index Only Scan using v1_u_idx on v1  (actual time=0.043..2826.625 rows=39999000 loops=1)            │
+│               Index Cond: (u ~> '95419504-a6bd-1001-b605-60dd8ef63993'::uuid)                                    │
+│               Heap Fetches: 0                                                                                    │
+│ Planning Time: 0.171 ms                                                                                          │
+│ Execution Time: 5464.670 ms                                                                                      │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+The plan looks good, at least we're using our index! (note the `~>` operator) 
+But the query is incredibly slow, it took more than 5 seconds to fetch 10 tuples. And the plan shows clearly what the issue is: we fetch a lot of rows and then sort them to only keep the top 10. 
+
+This happens because by default PostgreSQL uses the default operator class's `>` operator for sorting, which means our `order by` clause can't benefit from the index we've just created. However it is possible to tell PostgreSQL what ordering we expect with the `using` clause:
+
+```SQL
+explain analyze select * from v1 where u > '95419504-a6bd-1001-b605-60dd8ef63993' order by u using ~> limit 10 ;
+┌───────────────────────────────────────────────────────────────────────────────────────────────┐
+│                                      QUERY PLAN                                               │
+├───────────────────────────────────────────────────────────────────────────────────────────────┤
+│ Limit  (cost=0.56..0.92 rows=10 width=16) (actual time=0.034..0.040 rows=10 loops=1)          │
+│   ->  Index Only Scan Backward using v1_u_idx on v1 (actual time=0.032..0.036 rows=10 loops=1)│
+│         Filter: (u > '95419504-a6bd-1001-b605-60dd8ef63993'::uuid)                            │
+│         Heap Fetches: 0                                                                       │
+│ Planning Time: 0.137 ms                                                                       │
+│ Execution Time: 0.075 ms                                                                      │
+└───────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+And thus we've completely eliminated the `sort` plan node, as PostgreSQL was able to understand that the sort order we've requested matches that of the Backward Index Scan on our index.
+
+# Extracting the timestamp
+
+It might be useful to not only sort by the timestamp encoded in the UUID, but also to examine it. After all it has at the very least some forensic value and depending on your application, it can have some special meaning. It is beyond the goals of this write-up to explore potential advantages and disadvantages of relying on this data, however since it's their, one should be able to access it. And access it we can!
+
+```SQL
+select uuid_v1_to_timestamptz(uuid'bc2cd750-a63b-11ed-84a2-123456789112');
+┌────────────────────────────┐
+│   uuid_v1_to_timestamptz   │
+├────────────────────────────┤
+│ 2023-02-06 17:31:40.869+01 │
+└────────────────────────────┘
+```
+
+
