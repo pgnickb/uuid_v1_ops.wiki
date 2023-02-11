@@ -117,7 +117,12 @@ One final piece of the puzzle is to make sure we're dealing with UUID v1. For th
 ```SQL
 select is_uuid_v1('025e27b8-aa30-21ed-8cab-123456789112'); -- -> False
 select is_uuid_v1('025e27b8-aa30-11ed-8cab-123456789112'); -- -> True
+```
 
+This function can be useful in various contexts, for example when creating a partial index:
+```SQL
+create index on mytbl(my_uuid_col uuid_v1_ops) 
+     where is_uuid_v1(my_uuid_col);
 ```
 
 
