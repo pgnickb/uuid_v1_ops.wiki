@@ -110,4 +110,14 @@ select uuid_v1_to_timestamptz(uuid'bc2cd750-a63b-11ed-84a2-123456789112');
 └────────────────────────────┘
 ```
 
+# Making sure we're dealing with UUID v1
+
+One final piece of the puzzle is to make sure we're dealing with UUID v1. For that we can use the following helper function:
+
+```SQL
+select is_uuid_v1('025e27b8-aa30-21ed-8cab-123456789112'); -- -> False
+select is_uuid_v1('025e27b8-aa30-11ed-8cab-123456789112'); -- -> True
+
+```
+
 
