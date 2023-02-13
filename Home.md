@@ -130,7 +130,7 @@ create index on mytbl(my_uuid_col uuid_v1_ops)
 There is still some data enclosed within the UUID v1 that might be of interest to the user. Below are those functions:
 
 ```SQL
-select uuid_v1_get_mac('00000000-0000-0000-0000-123456789abc');       -- '12:34:56:78:9a:bc'::macaddr
+select uuid_v1_get_node_id('00000000-0000-0000-0000-123456789abc');       -- '12:34:56:78:9a:bc'::macaddr
 select uuid_v1_get_clock_seq('00000000-0000-1000-9357-000000000000'); -- 4951::int2
 select uuid_v1_get_variant('00000000-0000-1000-8000-000000000000');   -- 2::int2
 ```
