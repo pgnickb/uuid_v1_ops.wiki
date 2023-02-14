@@ -111,6 +111,7 @@ select uuid_v1_get_timestamptz(uuid'bc2cd750-a63b-11ed-84a2-123456789112');
 ```
 
 Note however, that PostgreSQL type `timestamptz` is less precise than that encoded within UUID, thus some loss of precision is expected.
+Furthermore, PostgreSQL's `timestamptz` type is incapable of representing the least possible UUID v1 timestamp.
 
 # Making sure we're dealing with UUID v1
 
@@ -161,3 +162,5 @@ select uuid_v1_create_from(now(), 1234::int2, macaddr'12:23:34:45:56:67') as uui
 │ 41b86a40-ac7e-11ed-84d2-122334455667 │
 └──────────────────────────────────────┘
 ```
+
+The greatest PostgreSQL `timestamptz` value that can be encoded within a UUID is `30810-06-28 02:48:05.477580 UTC`
