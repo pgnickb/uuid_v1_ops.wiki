@@ -110,6 +110,8 @@ select uuid_v1_get_timestamptz(uuid'bc2cd750-a63b-11ed-84a2-123456789112');
 └────────────────────────────┘
 ```
 
+Note however, that PostgreSQL type `timestamptz` is less precise than that encoded within UUID, thus some loss of precision is expected.
+
 # Making sure we're dealing with UUID v1
 
 One final piece of the puzzle is to make sure we're dealing with UUID v1. For that we can use the following helper function:
@@ -135,3 +137,27 @@ select uuid_v1_get_clock_seq('00000000-0000-1000-9357-000000000000'); -- 4951::i
 select uuid_v1_get_variant('00000000-0000-1000-8000-000000000000');   -- 2::int2
 ```
 
+# Generating UUID v1 within PostgreSQL
+
+It might be desirable to generate a UUID v1 for specific values of its components. These components include:
+
+- timestamp
+- clock sequence (usually random)
+- node_id (usually MAC address)
+
+It's worth noting, that exposing the MAC address of your server in a UUID can have privacy and potentially security implications. Diving into those is beyond the scope of this write up. 
+
+Another important note is the difference in precision between timestampts in PostgreSQL and those encoded within UUID v1: PostgreSQL is precise down to a microsecond (usec) while UUID v1 is at 100ns (0.1 usec). Thus, care must be taken when reusing a timestamp extracted from a UUID to generate a new one: loss of precision can happen (essentially last ~4 bits are truncated). Additionally, PostgreSQL timestamps are 64bit, while UUID v1 is only 60bit, thus some extremely high and low values of timestamps aren't supported.
+
+Furthermore, `clock_seq` is a 2-byte unsigned integer, but is truncated to `0x3fff` (this is consistent with behavior of the reference implementation in the RFC 4122 but may change in the future).
+
+With all the above notes on mind, lets create a UUID v1:
+
+```SQL
+select uuid_v1_create_from(now(), 1234::int2, macaddr'12:23:34:45:56:67') as uuid;
+┌──────────────────────────────────────┐
+│                 uuid                 │
+├──────────────────────────────────────┤
+│ 41b86a40-ac7e-11ed-84d2-122334455667 │
+└──────────────────────────────────────┘
+```
