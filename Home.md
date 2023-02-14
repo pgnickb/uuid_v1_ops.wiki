@@ -102,9 +102,9 @@ And thus we've completely eliminated the `sort` plan node, as PostgreSQL was abl
 It might be useful to not only sort by the timestamp encoded in the UUID, but also to examine it. After all it has at the very least some forensic value and depending on your application, it can have some special meaning. It is beyond the goals of this write-up to explore potential advantages and disadvantages of relying on this data, however since it's their, one should be able to access it. And access it we can!
 
 ```SQL
-select uuid_v1_to_timestamptz(uuid'bc2cd750-a63b-11ed-84a2-123456789112');
+select uuid_v1_get_timestamptz(uuid'bc2cd750-a63b-11ed-84a2-123456789112');
 ┌────────────────────────────┐
-│   uuid_v1_to_timestamptz   │
+│   uuid_v1_get_timestamptz  │
 ├────────────────────────────┤
 │ 2023-02-06 17:31:40.869+01 │
 └────────────────────────────┘
