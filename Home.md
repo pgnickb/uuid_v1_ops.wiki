@@ -155,7 +155,7 @@ Furthermore, `clock_seq` is a 2-byte unsigned integer, but is truncated to `0x3f
 With all the above notes on mind, lets create a UUID v1:
 
 ```SQL
-select uuid_v1_create_from(now(), 1234::int2, macaddr'12:23:34:45:56:67') as uuid;
+select uuid_v1_create_from_ts(now(), 1234::int2, macaddr'12:23:34:45:56:67') as uuid;
 ┌──────────────────────────────────────┐
 │                 uuid                 │
 ├──────────────────────────────────────┤
