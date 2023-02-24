@@ -140,6 +140,8 @@ select uuid_v1_get_variant('00000000-0000-1000-8000-000000000000');   -- 2::int2
 
 # Generating UUID v1 within PostgreSQL
 
+## From timestamptz
+
 It might be desirable to generate a UUID v1 for specific values of its components. These components include:
 
 - timestamp
@@ -165,3 +167,28 @@ select uuid_v1_create_from_ts(now(), 1234::int2, macaddr'12:23:34:45:56:67') as 
 
 The greatest PostgreSQL `timestamptz` value that can be encoded within a UUID is `30810-06-28 02:48:05.477580 UTC` 
 The smallest PostgreSQL `timestamptz` value that can be encoded within a UUID is `1582-10-15 00:00:00.000000 UTC`. This is due to the fact that UUID v1 essentially keeps number of 100ns interval since the date above as an unsigned integer. Thus it can't represent any point in time prior to that.
+
+## From int8
+
+It is also possible to generate a UUID v1 by supplying the timestamp in the native format. That is, the number of 100ns intervals since the beginning of the Grigorian calendar. This is safe, since UUID v1 allocates a total of 60 bits for the timestamp and is unsigned while int8 can safely represent up to 63 bits of positive numbers. The function does however overflow if a value too big is supplied. 
+
+Below is an example invocation of the said function:
+```sql
+select uuid_v1_create_from_int8(138965709664770710, 3276::int2, '11:22:33:44:55:66'::macaddr);
+┌──────────────────────────────────────┐
+│       uuid_v1_create_from_int8       │
+├──────────────────────────────────────┤
+│ a0875a96-b493-11ed-8ccc-112233445566 │
+└──────────────────────────────────────┘
+```
+
+Thus it can also be practical to be able to extract this integer:
+
+```sql
+select uuid_v1_get_timestamp_as_int8('a0875a96-b493-11ed-8ccc-112233445566');
+┌───────────────────────────────┐
+│ uuid_v1_get_timestamp_as_int8 │
+├───────────────────────────────┤
+│            138965709664770710 │
+└───────────────────────────────┘
+```
